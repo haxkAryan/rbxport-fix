@@ -1,0 +1,28 @@
+name: Build RBXport for Big Sur
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get RBXport 1.14.1 and apply the patch
+        run: |
+          git clone --depth 1 --branch v1.14.1 https://github.com/chrisle/rbxport.git app
+          cd app && git apply ../bigsur.patch
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build Intel app
+        working-directory: app
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+          APPLE_SIGNING_IDENTITY: "-"
+        run: |
+          npm install -g pnpm@10.17.1
+          pnpm install --frozen-lockfile
+          rustup target add x86_64-apple-darwin
+          pnpm tauri build --target x86_64-apple-darwin --bundles dmg --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rbxport-bigsur
+          path: app/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
