@@ -1,0 +1,86 @@
+diff --git a/postcss.config.mjs b/postcss.config.mjs
+new file mode 100644
+index 00000000..15fadd62
+--- /dev/null
++++ b/postcss.config.mjs
+@@ -0,0 +1,8 @@
++// Safari 14 drops everything inside @layer. Unwrap the layers; source order
++// (theme, base, components) already matches their priority.
++const unlayer = () => ({
++  postcssPlugin: "unlayer",
++  AtRule: { layer: (rule) => (rule.nodes ? rule.replaceWith(rule.nodes) : rule.remove()) },
++});
++unlayer.postcss = true;
++export default { plugins: [unlayer()] };
+diff --git a/src/main.tsx b/src/main.tsx
+index e7586f2f..925aa429 100644
+--- a/src/main.tsx
++++ b/src/main.tsx
+@@ -1,3 +1,4 @@
++import "./polyfills";
+ import { StrictMode, Suspense, type ReactNode } from "react";
+ import { createRoot } from "react-dom/client";
+ import "./styles/base.css";
+diff --git a/src/polyfills.ts b/src/polyfills.ts
+new file mode 100644
+index 00000000..2e8b1fec
+--- /dev/null
++++ b/src/polyfills.ts
+@@ -0,0 +1,43 @@
++// Safari 14 (macOS Big Sur system WebKit) lacks these.
++function define(target: object, name: string, value: unknown) {
++  if (!(name in target)) Object.defineProperty(target, name, { value, writable: true, configurable: true });
++}
++function at(this: ArrayLike<unknown>, index: number) {
++  const i = Math.trunc(index) || 0;
++  return this[i < 0 ? this.length + i : i];
++}
++define(Array.prototype, "at", at);
++define(String.prototype, "at", at);
++define(Object.getPrototypeOf(Int8Array.prototype) as object, "at", at);
++define(Object, "hasOwn", (o: object, k: PropertyKey) => Object.prototype.hasOwnProperty.call(o, k));
++function findLastIndex(this: unknown[], test: (v: unknown, i: number, a: unknown[]) => unknown) {
++  for (let i = this.length - 1; i >= 0; i--) if (test(this[i], i, this)) return i;
++  return -1;
++}
++define(Array.prototype, "findLastIndex", findLastIndex);
++define(Array.prototype, "findLast", function (this: unknown[], test: (v: unknown, i: number, a: unknown[]) => unknown) {
++  return this[findLastIndex.call(this, test)];
++});
++define(crypto, "randomUUID", () =>
++  "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) =>
++    (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0]! & (15 >> (Number(c) / 4)))).toString(16)));
++define(window, "structuredClone", <T,>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T)));
++export {};
++
++// Safari 14 has no <dialog> API. Basic stand-in: opens centred, no focus trap.
++if (typeof (document.createElement("dialog") as { showModal?: unknown }).showModal !== "function") {
++  const proto = Object.getPrototypeOf(document.createElement("dialog")) as object;
++  const open = function (this: HTMLElement) {
++    this.setAttribute("open", "");
++    Object.assign(this.style, { display: "block", position: "fixed", top: "50%", left: "50%",
++      transform: "translate(-50%, -50%)", margin: "0", zIndex: "10000" });
++  };
++  define(proto, "showModal", open);
++  define(proto, "show", open);
++  define(proto, "close", function (this: HTMLElement) {
++    if (!this.hasAttribute("open")) return;
++    this.removeAttribute("open");
++    this.style.display = "none";
++    this.dispatchEvent(new Event("close"));
++  });
++}
+diff --git a/vite.config.ts b/vite.config.ts
+index b21115f1..1ae178de 100644
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -71,7 +71,8 @@ export default defineConfig(({ mode }) => ({
+   clearScreen: false,
+   build: {
+     // WKWebView (macOS 13+) and WebView2 (Edge 110+) are the only targets we ship to.
+-    target: ["safari16", "edge110"],
++    target: ["safari14", "edge110"],
++    cssTarget: ["safari14", "edge110"],
+     sourcemap: sentryAuthToken ? "hidden" : false,
+     rollupOptions: {
+       output: {
