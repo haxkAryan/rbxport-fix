@@ -12,6 +12,52 @@ index 00000000..15fadd62
 +});
 +unlayer.postcss = true;
 +export default { plugins: [unlayer()] };
+diff --git a/src/diag.ts b/src/diag.ts
+new file mode 100644
+index 00000000..cbb6f82b
+--- /dev/null
++++ b/src/diag.ts
+@@ -0,0 +1,17 @@
++// Temporary Big Sur diagnostic: shows errors and waveform results on screen.
++const lines: string[] = [];
++let box: HTMLPreElement | null = null;
++export function diag(text: string) {
++  lines.push(text.slice(0, 160));
++  if (lines.length > 12) lines.shift();
++  if (!document.body) return;
++  if (!box) {
++    box = document.createElement("pre");
++    Object.assign(box.style, { position: "fixed", right: "8px", bottom: "40px", zIndex: "99999", margin: "0",
++      padding: "8px", background: "#ffffe0", color: "#000", font: "11px monospace", pointerEvents: "none" });
++    document.body.appendChild(box);
++  }
++  box.textContent = lines.join("\n");
++}
++window.addEventListener("error", (e) => diag(`error: ${e.message}`));
++window.addEventListener("unhandledrejection", (e) => diag(`rejected: ${String(e.reason)}`));
+diff --git a/src/ipc/client.ts b/src/ipc/client.ts
+index fd048bac..694eb537 100644
+--- a/src/ipc/client.ts
++++ b/src/ipc/client.ts
+@@ -4,6 +4,7 @@
+  * Views import the typed functions here; they never call `invoke` themselves,
+  * so the IPC surface stays auditable and the mock can stand in wholesale.
+  */
++import { diag } from "../diag";
+ import { detectPlatform } from "@/lib/shortcuts";
+ import { confirmHandler } from "./confirmHost";
+ import type {
+@@ -298,6 +299,10 @@ async function realBackend(): Promise<Backend> {
+         from: window?.from,
+         len: window?.len,
+       });
++      const raw = bytes as unknown;
++      const size = (raw as { byteLength?: number; length?: number }).byteLength ?? (raw as { length?: number }).length;
++      const head = raw instanceof ArrayBuffer ? new Uint8Array(raw).slice(0, 8) : (raw as number[]).slice?.(0, 8);
++      diag(`${kind} #${trackId}: ${Object.prototype.toString.call(raw)} size=${size} head=${String(head)}`);
+       if (bytes instanceof ArrayBuffer) return new Uint8Array(bytes);
+       return bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
+     },
 diff --git a/src/main.tsx b/src/main.tsx
 index e7586f2f..925aa429 100644
 --- a/src/main.tsx
